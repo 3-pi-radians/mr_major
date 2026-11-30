@@ -1,0 +1,17 @@
+<section id="insights">
+<p class="eyebrow">7 · EXPLAINING THE OBSERVATIONS · CONCLUSION</p>
+<h2>What drives the results</h2>
+<div class="cols">
+<ul class="list">
+<li><b style="color:#14213D">Tie with the LLM alone:</b> 8-order days are small enough for the LLM to check its own plan; Z3’s advantage should appear on larger, tighter days, which we have not yet tested.</li>
+<li><b style="color:#14213D">Near-full trucks are hard:</b> few assignments fit, so Z3 must try and undo many partial plans; more trucks multiply the choices per order.</li>
+<li><b style="color:#14213D">The kind of constraint matters, not the count:</b> R14 adds one sum per truck yet up to 2.9× the time; R10 and R11 add 12% more constraints and no time, because they only remove choices.</li>
+</ul>
+<div style="display:flex; flex-direction:column; gap:28px">
+<div class="card"><h3>Limitations</h3><p>Synthetic data; only 20 days in the LLM comparison; no vehicle routing; Z3 is slow to prove the best plan; a valid-looking mistranslation is not caught.</p></div>
+<div class="card" style="border-color:#2A5FB8"><h3>Conclusion</h3><p>Separating interpretation (LLM) from reasoning (Z3) gives plans that are guaranteed valid, explained when impossible and provably best, at interactive speed for realistic day sizes.</p></div>
+</div>
+</div>
+<div class="footer"><span>Code and raw results: experiments/ and results/ in the project repository</span><span>8</span></div>
+<aside>Explainability of observations. One: why the LLM tied, and what would separate them. Two: why time explodes near full capacity, which is the classic hard region for constraint search. Three: our ablation shows a single shared sum costs more than thousands of simple bans. Close with the limitations and one-sentence conclusion, then offer a live demo of the worked example.</aside>
+</section>

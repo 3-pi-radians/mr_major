@@ -1,0 +1,23 @@
+<section id="primary" class="alt">
+<p class="eyebrow">4 · RESULTS: LLM + Z3 VS LLM ALONE (PRIMARY TASK)</p>
+<h2>Both were correct on small days; only Z3 guarantees it</h2>
+<div class="cols" style="grid-template-columns: 1.25fr 1fr">
+<table class="t">
+<tr><th style="width:52%">20 generated days, 8 orders each</th><th>LLM + Z3</th><th>LLM alone</th></tr>
+<tr><td>Correct verdict: plan possible or not</td><td>20 / 20</td><td>20 / 20</td></tr>
+<tr><td>Valid plans on the 13 possible days</td><td>13 / 13</td><td>13 / 13</td></tr>
+<tr><td>Why a day is impossible</td><td>Minimal rule set from the solver</td><td>LLM’s own reasoning, unchecked</td></tr>
+<tr><td>Instructions translated correctly</td><td>32 / 32</td><td>not applicable</td></tr>
+<tr><td>Median solver time</td><td>1.8 ms</td><td>not applicable</td></tr>
+</table>
+<div class="card">
+<h3>Worked example, end to end</h3>
+<p>“B must go before C, and don’t put A on T2.”</p>
+<p style="margin-top:16px">Z3 proves no full plan exists and names the clash: capacity, availability, refrigeration and the two instructions.</p>
+<p style="margin-top:16px">Best partial plan: A at 9 AM and B at 11 AM on T1; C cannot go.</p>
+<p style="margin-top:16px">After “Extend A’s deadline to 11 AM”, the replan delivers all three.</p>
+</div>
+</div>
+<div class="footer"><span>Plans judged by the independent referee; truth labels from OR-Tools</span><span>5</span></div>
+<aside>Be honest: on these small days the LLM alone also scored 20 out of 20, so this experiment does not show an accuracy gap. Our claim rests on guarantees: Z3 cannot return a plan that breaks a translated rule, its "impossible" is a proof, and the conflict it names is minimal. The LLM-alone explanation in the worked example sounded convincing but nothing checks it. Larger, tighter days are the natural next test.</aside>
+</section>

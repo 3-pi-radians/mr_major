@@ -1,0 +1,16 @@
+<section id="bestplan" class="alt">
+<p class="eyebrow">6 · RESULTS: CHOOSING THE BEST PLAN (SECONDARY TASK)</p>
+<h2>Z3 returns the provably best plan, ranked by four goals</h2>
+<p class="lead">Goals in strict priority: most orders delivered, then earliest departures, then fewest trucks, then fewest trips.</p>
+<div class="cols3">
+<div class="card in" style="--i:0"><p class="big">90 / 90</p><p>best plans valid and equal to CP-SAT’s proven optimum; also 90 / 90 with route rules</p></div>
+<div class="card in" style="--i:1"><p class="big">5.40 → 2.97</p><p>trips per day versus the first valid plan, on 58 days; departure-slot sum 11.93 → 2.14</p></div>
+<div class="card in" style="--i:2"><p class="big">0 of 5,120</p><p>goal choices where Z3 or CP-SAT disagreed with brute-force search</p></div>
+</div>
+<div class="cols" style="margin-top:40px">
+<p><b style="color:#14213D">Impossible days:</b> Z3 still returns the best partial plan, dropping a median of 1–2 orders, and lists what was left out.</p>
+<p><b style="color:#14213D">Cost:</b> Z3 proves the best plan only up to about 10 orders (0.05–39 s); CP-SAT proves every tested day in under 0.4 s.</p>
+</div>
+<div class="footer"><span>Original rules: all 7 deliberately broken solvers caught; the unmodified solver never flagged</span><span>7</span></div>
+<aside>Optimality here means the best plan among valid ones, not vehicle routing. Each claim is checked by two references that share no code with our solver: CP-SAT, and full enumeration on four-order days. On every day with a full plan the best plan was strictly better than the first one Z3 happened to find. The weak point is time: Z3's optimiser is slow beyond about 10 orders, so CP-SAT is the practical choice for this step.</aside>
+</section>

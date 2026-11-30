@@ -98,6 +98,27 @@ def check_plan(
             if slot_idx[slot] > slot_idx[o.deadline]:
                 violations.append(f"R6: urgent order {oid} missed deadline {o.deadline}")
 
+        # R10: maximum delivery distance
+        if (
+            o.distance_km is not None
+            and v.max_distance_km is not None
+            and o.distance_km > v.max_distance_km
+        ):
+            violations.append(
+                f"R10: order {oid} distance {o.distance_km} km exceeds "
+                f"vehicle {vid} maximum range {v.max_distance_km} km"
+            )
+
+        # R11: terrain compatibility
+        if (
+            o.terrain is not None
+            and o.terrain not in v.supported_terrains
+        ):
+            violations.append(
+                f"R11: order {oid} requires terrain '{o.terrain}' "
+                f"but vehicle {vid} supports {v.supported_terrains}"
+            )
+
     # R2: capacity per vehicle per slot
     load: dict[tuple[str, str], float] = {}
     for oid, (vid, slot) in plan.items():
@@ -107,6 +128,40 @@ def check_plan(
         cap = vehicle_map[vid].capacity
         if w > cap:
             violations.append(f"R2: {vid}@{slot} overloaded ({w:.0f} kg > {cap:.0f} kg)")
+
+    # R14: daily distance budget per vehicle
+    vehicle_distance: dict[str, float] = {}
+
+    for oid, (vid, slot) in plan.items():
+        vehicle = vehicle_map[vid]
+        order = order_map[oid]
+
+        # Only vehicles with a daily distance budget are affected
+        if vehicle.daily_distance_limit_km is None:
+            continue
+
+        # Unknown distance cannot be assumed to be zero
+        if order.distance_km is None:
+            violations.append(
+                f"R14: order {oid} has unknown distance "
+                f"but vehicle {vid} has a daily distance budget"
+            )
+            continue
+
+        vehicle_distance[vid] = (
+            vehicle_distance.get(vid, 0.0) + order.distance_km
+        )
+
+    for vid, total_distance in vehicle_distance.items():
+        limit = vehicle_map[vid].daily_distance_limit_km
+
+        # Compare in whole metres, as the oracle does: float sums such as
+        # 48.3 + 5.6 + 44.7 + ... can land a hair above a limit they meet exactly
+        if round(total_distance * 1000) > round(limit * 1000):
+            violations.append(
+                f"R14: vehicle {vid} daily distance {total_distance:.2f} km "
+                f"exceeds limit {limit:.2f} km"
+            )
 
     # R9: fragile handling per vehicle per slot
     groups: dict[tuple[str, str], list[Order]] = {}

@@ -1,0 +1,27 @@
+<section id="data">
+<p class="eyebrow">3 · DATASET AND MODELS</p>
+<h2>Synthetic, seeded data and four reasoning components</h2>
+<div class="cols">
+<div>
+<h3>Dataset (generated; no public dataset exists)</h3>
+<ul class="list">
+<li><b>Worked example:</b> 3 orders, 2 trucks, hand-labelled answer</li>
+<li><b>LLM comparison:</b> 20 seeded days of 8 orders, feasible, impossible and barely feasible</li>
+<li><b>Speed tests:</b> 10–1,000 orders on 2–10 trucks, 50–95% load, 0–4 instructions per order</li>
+<li><b>Best-plan tests:</b> 90 days of 10 orders, plus 80 four-order days checked by brute force</li>
+<li>Every label checked by OR-Tools and Z3 before use</li>
+</ul>
+</div>
+<div>
+<h3>Models and tools</h3>
+<ul class="list">
+<li><b>LLM:</b> openai/gpt-oss-120b on Groq, temperature 0, for translation and the LLM-alone baseline</li>
+<li><b>Z3 SMT solver:</b> Boolean variable per order × truck × slot; Optimize for the best plan</li>
+<li><b>OR-Tools CP-SAT:</b> independent second solver and ground truth</li>
+<li><b>Referee:</b> plain-Python plan checker sharing no code with the solver</li>
+</ul>
+</div>
+</div>
+<div class="footer"><span>All timings on an Apple M1 (8 cores, 8 GB), Python 3.11, one test at a time</span><span>4</span></div>
+<aside>Be upfront that the data is synthetic: real dispatch logs with natural-language instructions are not public. Seeded generation makes every run reproducible. Ground truth never comes from the solver being tested; OR-Tools labels every case and Z3 must agree. The LLM is the default model the code uses (gpt-oss-120b via Groq).</aside>
+</section>

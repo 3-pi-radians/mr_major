@@ -33,6 +33,10 @@ R7. If order X must go before order Y, then slot(X) < slot(Y).
 R8. Any user-stated restrictions (forbidden vehicle, forbidden slot) must be respected.
 R9. A vehicle carrying a fragile order in a slot may be loaded to at most {FRAGILE_MAX_LOAD:.0%} of its
     capacity in that slot, and may not carry any oversized order in that slot.
+R10. An order with a distance may only go on a vehicle whose max_distance is at least that distance.
+R11. An order with a terrain may only go on a vehicle whose terrains include it.
+R14. The distances of all orders a vehicle carries during the day must add up to at most its
+     daily_distance_limit. If a vehicle has a daily limit, it may not carry an order with no distance.
 """
 
 SYSTEM_PROMPT = """You are a warehouse dispatch planner.
@@ -68,6 +72,10 @@ def _format_orders(orders: list[Order]) -> str:
             parts.append("URGENT")
         if o.needs:
             parts.append(f"needs={o.needs}")
+        if o.distance_km is not None:
+            parts.append(f"distance={o.distance_km}km")
+        if o.terrain:
+            parts.append(f"terrain={o.terrain}")
         rows.append("  " + ", ".join(parts))
     return "\n".join(rows)
 
@@ -75,10 +83,15 @@ def _format_orders(orders: list[Order]) -> str:
 def _format_fleet(vehicles: list[Vehicle]) -> str:
     rows = []
     for v in vehicles:
-        rows.append(
-            f"  id={v.id}, capacity={v.capacity}kg, type={v.type}, "
-            f"available={v.available_slots}"
-        )
+        row = (f"  id={v.id}, capacity={v.capacity}kg, type={v.type}, "
+               f"available={v.available_slots}")
+        if v.max_distance_km is not None:
+            row += f", max_distance={v.max_distance_km}km"
+        if v.supported_terrains:
+            row += f", terrains={v.supported_terrains}"
+        if v.daily_distance_limit_km is not None:
+            row += f", daily_distance_limit={v.daily_distance_limit_km}km"
+        rows.append(row)
     return "\n".join(rows)
 
 
@@ -108,11 +121,29 @@ def _call_llm(system: str, user: str, provider: str, model: str) -> str:
         import anthropic
         client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
         msg = client.messages.create(
-            model=model, max_tokens=2048, temperature=0,
+            model=model, max_tokens=2048,  # SDK 2.x / API 2026-10-21 reject temperature
             system=system,
             messages=[{"role": "user", "content": user}],
         )
-        return msg.content[0].text
+        return next((b.text for b in msg.content if b.type == "text"), "")
+    elif provider == "ollama":
+        import openai
+
+        client = openai.OpenAI(
+            base_url="http://localhost:11434/v1/",
+            api_key="ollama"
+        )
+
+        resp = client.chat.completions.create(
+            model=model,
+            temperature=0,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        )
+
+        return resp.choices[0].message.content or ""
     raise ValueError(f"Unknown provider '{provider}'")
 
 
@@ -134,7 +165,7 @@ def plan_with_llm_alone(
         f"Today's instruction: {request}"
     )
 
-    default_models = {"openai": "gpt-4o", "groq": "openai/gpt-oss-120b", "anthropic": "claude-sonnet-4-6"}
+    default_models = {"openai": "gpt-4o", "groq": "openai/gpt-oss-120b", "anthropic": "claude-sonnet-4-6", "ollama": "qwen2.5:7b"}
     raw = _call_llm(system, user, provider, model or default_models.get(provider, "openai/gpt-oss-120b"))
 
     logger.debug("LLM-alone raw output: %s", raw)

@@ -146,6 +146,69 @@ def _run_llm_alone(orders_raw, fleet_raw, request, provider, model):
     return parsed, None
 
 
+GOAL_LABELS = {
+    "delivered": "Most orders delivered",
+    "earliest": "Earliest dispatch",
+    "trucks": "Fewest trucks",
+    "trips": "Fewest truck trips",
+}
+
+
+def _best_plan(orders_raw, fleet_raw, raw_json, goals):
+    """Best plan under the goals (strict priority, first = most important) for the same
+    validated data and constraints the feasibility check used."""
+    from core.data_validator import validate_orders, validate_fleet
+    from core.json_validator import validate_constraints
+    from core.solver import solve
+
+    orders, _ = validate_orders(orders_raw)
+    vehicles, _ = validate_fleet(fleet_raw)
+    cv = validate_constraints(raw_json, orders, vehicles)
+    best = solve(orders, vehicles, cv.constraints, timeout_ms=SOLVER_TIMEOUT_MS, objectives=goals)
+    return orders, vehicles, best
+
+
+def _avg_departure(m: dict) -> str:
+    """Average departure time of delivered orders; slots are 2 h apart from 9AM."""
+    if not m["delivered"]:
+        return "–"
+    hour = 9 + 2 * m["earliest"] / m["delivered"]
+    h, mins = int(hour), round((hour % 1) * 60)
+    return f"{(h - 1) % 12 + 1}:{mins:02d} {'AM' if h < 12 else 'PM'}"
+
+
+def _show_best_plan(first, best, orders, vehicles, goals) -> None:
+    from core.explainer import explain
+    from core.solver import plan_metrics
+
+    if not best.feasible:
+        st.warning("Could not find a best plan within the time limit." if best.timed_out
+                   else "No plan satisfies the rules with these goals.")
+        return
+    exp = explain(best, orders, vehicles)
+    m = best.objectives
+    if first is not None and first.feasible:
+        st.subheader("Best plan")
+        st.success(exp.summary)
+    else:
+        st.subheader("Best partial plan")
+        st.warning(exp.summary)
+    st.dataframe(exp.plan_table)
+
+    rows = [
+        ("Orders delivered", lambda x: f"{x['delivered']} / {x['orders']}"),
+        ("Average departure", _avg_departure),
+        ("Trucks used", lambda x: x["trucks"]),
+        ("Truck trips", lambda x: x["trips"]),
+    ]
+    first_m = plan_metrics(first.plan, orders) if first is not None and first.feasible else None
+    table = [{"Measure": name,
+              **({"First valid plan": str(fmt(first_m))} if first_m else {}),
+              "Best plan": str(fmt(m))} for name, fmt in rows]
+    st.caption("Goals, most important first: " + " → ".join(GOAL_LABELS[g] for g in goals))
+    st.table(table)
+
+
 WORKED_EXAMPLE = Path("data/cases/case_000")
 
 
@@ -186,13 +249,27 @@ st.caption("AID-851 Machine Reasoning · LLM + Z3 vs LLM-alone")
 # Sidebar — configuration
 with st.sidebar:
     st.header("Configuration")
-    provider = st.selectbox("LLM provider", ["groq", "openai", "anthropic"])
-    default_models = {"groq": "openai/gpt-oss-120b", "openai": "gpt-4o", "anthropic": "claude-sonnet-4-6"}
+    provider = st.selectbox("LLM provider", ["groq", "openai", "anthropic", "ollama"])
+    default_models = {"groq": "openai/gpt-oss-120b", "openai": "gpt-4o", "anthropic": "claude-sonnet-4-6", "ollama": "qwen2.5:7b"}
     model = st.text_input("Model", value=default_models[provider])
-    env_key = {"groq": "GROQ_API_KEY", "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}[provider]
-    api_key = st.text_input("API key", type="password", value=os.environ.get(env_key, ""))
-    if api_key:
-        os.environ[env_key] = api_key
+    if provider == "ollama":
+        st.info("Using a local Ollama model — no API key required.")
+
+    else:
+        env_key = {
+            "groq": "GROQ_API_KEY",
+            "openai": "OPENAI_API_KEY",
+            "anthropic": "ANTHROPIC_API_KEY"
+        }[provider]
+
+        api_key = st.text_input(
+            "API key",
+            type="password",
+            value=os.environ.get(env_key, "")
+        )
+
+        if api_key:
+            os.environ[env_key] = api_key
 
     st.divider()
     st.header("Inputs")
@@ -223,6 +300,13 @@ with col_left:
         height=80,
     )
 
+    goals = st.multiselect(
+        "Best-plan goals, most important first",
+        options=list(GOAL_LABELS), default=list(GOAL_LABELS), format_func=GOAL_LABELS.get,
+        help="When several plans are valid, Plan also finds the best one. A later goal only "
+             "breaks ties on the earlier ones. Remove goals to change the order; clear all to skip.",
+    )
+
     run_plan   = st.button("Plan (LLM + Z3)", type="primary")
     run_compare = st.button("Compare with LLM-alone")
     show_rules  = st.button("Show rulebook")
@@ -237,7 +321,10 @@ with col_left:
             "R6 Urgent orders by deadline\n"
             "R7 Precedence between orders\n"
             "R8 User restrictions\n"
-            f"R9 Fragile: vehicle at most {FRAGILE_MAX_LOAD:.0%} loaded, no oversized orders in the same trip"
+            f"R9 Fragile: vehicle at most {FRAGILE_MAX_LOAD:.0%} loaded, no oversized orders in the same trip\n"
+            "R10 Maximum individual delivery distance\n"
+            "R11 Terrain compatibility\n"
+            "R14 Vehicle daily distance budget\n"
         )
 
 with col_right:
@@ -304,6 +391,8 @@ if orders_raw:
                     "Priority": st.column_config.SelectboxColumn(
                         options=["Normal", "Urgent"], default="Normal"),
                     **{c: st.column_config.CheckboxColumn(default=False) for c in NEED_COLUMNS},
+                    "Distance (km)": st.column_config.NumberColumn(min_value=0, format="%.2f",),
+                    "Terrain": st.column_config.TextColumn(help="urban, rural, hilly, or mountainous"),
                 },
             )
             st.caption("Fleet" + ("" if uploaded_fleet or sheet_fleet or orders_file is None
@@ -318,6 +407,10 @@ if orders_raw:
                         options=sorted(t.capitalize() for t in KNOWN_VEHICLE_TYPES),
                         default="Normal"),
                     **{s: st.column_config.CheckboxColumn(default=False) for s in VALID_SLOTS},
+                    "Max Distance (km)": st.column_config.NumberColumn(min_value=0, format="%.2f",),
+
+                    "Supported Terrains": st.column_config.TextColumn(help="Separate terrains with semicolons"),
+                    "Daily Distance Limit (km)": st.column_config.NumberColumn(min_value=0, format="%.2f"),
                 },
             )
 
@@ -333,6 +426,11 @@ if orders_raw:
                     file_name="dispatch_data.xlsx",
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 )
+
+if (run_plan or run_compare or run_replan) and not os.environ.get(env_key):
+    st.error(f"No API key for {provider}. Paste one into the **API key** box in the sidebar "
+             f"(or set {env_key} before starting the app), then click again.")
+    st.stop()
 
 if (run_plan or run_compare or run_replan) and not orders_raw:
     st.error("Fix the order and fleet data above before planning.")
@@ -356,6 +454,12 @@ if run_plan and orders_raw:
             _remember_plan(result, orders_raw, fleet_raw)
         else:
             _show_infeasible(exp)
+
+        # Best plan: among valid plans, or the largest partial plan when none delivers everything
+        if goals and not result.timed_out and (result.feasible or "delivered" in goals):
+            with st.spinner("Finding the best plan…"):
+                b_orders, b_vehicles, best = _best_plan(orders_raw, fleet_raw, raw_json, goals)
+            _show_best_plan(result, best, b_orders, b_vehicles, goals)
 
         with st.expander("LLM translated constraints"):
             st.json(raw_json)

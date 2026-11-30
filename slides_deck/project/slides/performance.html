@@ -1,0 +1,24 @@
+<section id="performance">
+<p class="eyebrow">5 · RESULTS: SPEED ON AN APPLE M1 (SECONDARY TASK)</p>
+<h2>Speed depends on load and fleet size</h2>
+<div class="cols" style="grid-template-columns: 1fr 1.35fr">
+<div style="display:flex; flex-direction:column; gap:20px">
+<div class="card" style="padding:24px"><p class="big">&lt; 1 s</p><p>for up to 80 orders when trucks are half full (fleet of 1 truck per 10 orders)</p></div>
+<div class="card" style="padding:24px"><p class="big">60 orders</p><p>where 80–95% full days reach 1 s; by 80 orders many are undecided at 60 s</p></div>
+<div class="card" style="padding:24px"><p class="big">1.5×</p><p>slower with route rules, almost all from the daily distance budget (R14)</p></div>
+</div>
+<div>
+<h3>Largest day planned within the time, 70% load (orders)</h3>
+<table class="t">
+<tr><th style="width:36%">Trucks, instructions</th><th>1 s</th><th>10 s</th><th>1 s, route rules</th><th>10 s, route rules</th></tr>
+<tr><td>2, mixed</td><td>250</td><td>1,000</td><td>250</td><td>1,000</td></tr>
+<tr><td>2, precedence only</td><td>250</td><td>1,000</td><td>100</td><td>500</td></tr>
+<tr><td>10, mixed</td><td>50</td><td>250</td><td>25</td><td>100</td></tr>
+<tr><td>10, precedence only</td><td>25</td><td>100</td><td>25</td><td>100</td></tr>
+</table>
+<p class="note" style="margin-top:20px">Tested sizes only (25, 50, 100, 250, 500, 1,000); the size must meet the time at every instruction level from 0 to 4 per order.</p>
+</div>
+</div>
+<div class="footer"><span>Medians of 3–5 days per setting; 60 s limit per run; the app itself stops at 20 s</span><span>6</span></div>
+<aside>Two experiments. G grows the day and the fleet together at 50 to 95 percent load; H fixes load at 70 percent and varies trucks and instructions per order. Main message: with 2 trucks Z3 handles 1,000 orders in under 10 seconds; with 10 trucks the number of choices per order is five times larger and the limit drops to 100 to 250 orders. Near-full days are where it breaks down. The route rules cost about one and a half times, and we traced that to R14.</aside>
+</section>

@@ -44,12 +44,21 @@ class Order(BaseModel):
     priority: Literal["normal", "urgent"] = "normal"
     needs: list[str] = field(default_factory=list)  # e.g. ["refrigerated"]
 
+    # New constraints
+    distance_km: Optional[float] = None
+    terrain: Optional[str] = None # e.g. ["hilly"]
+
 
 class Vehicle(BaseModel):
     id: str
     capacity: float
     type: str = "normal"            # e.g. "normal", "refrigerated"
     available_slots: list[str]
+
+    # New constraints
+    max_distance_km: Optional[float] = None
+    supported_terrains: list[str] = field(default_factory=list)
+    daily_distance_limit_km: Optional[float] = None
 
     @model_validator(mode="after")
     def slots_must_be_known(self) -> "Vehicle":

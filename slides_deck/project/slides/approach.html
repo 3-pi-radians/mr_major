@@ -1,0 +1,21 @@
+<section id="approach" class="alt">
+<p class="eyebrow">2 · APPROACH</p>
+<h2>The LLM interprets; the Z3 solver decides</h2>
+<div class="flow">
+<div class="step in" style="--i:0"><h3>Request + data</h3><p>Instructions in English; orders and trucks from Excel or JSON</p></div>
+<div class="arrow"><x-shape kind="arrow-right"></x-shape></div>
+<div class="step in" style="--i:1"><h3>LLM translates</h3><p>Instructions become constraints in a fixed JSON schema</p></div>
+<div class="arrow"><x-shape kind="arrow-right"></x-shape></div>
+<div class="step in" style="--i:2"><h3>Schema check</h3><p>Rejects bad formats and unknown orders or trucks</p></div>
+<div class="arrow"><x-shape kind="arrow-right"></x-shape></div>
+<div class="step key in" style="--i:3"><h3>Z3 solver</h3><p>Plan, best plan, or proof that none exists; replans after a change</p></div>
+<div class="arrow"><x-shape kind="arrow-right"></x-shape></div>
+<div class="step in" style="--i:4"><h3>Explainer</h3><p>Plan table, or the named rules in conflict</p></div>
+</div>
+<div class="cols">
+<div class="card"><h3>Advantages</h3><ul class="list"><li>Every plan satisfies the translated rules</li><li>“No plan” is a proof, with the conflicting rules named</li><li>Best plan is provably best; replans move the fewest orders</li></ul></div>
+<div class="card"><h3>Limitations we learned</h3><ul class="list"><li>A well-formed mistranslation still gets through</li><li>Z3 slows sharply on large, tightly loaded days</li><li>Proving the best plan is slow beyond about 10 orders</li></ul></div>
+</div>
+<div class="footer"><span>Baseline: the same LLM, same inputs, planning directly · both judged by an independent plain-Python referee</span><span>3</span></div>
+<aside>Walk the pipeline left to right. Key design choice: the LLM never assigns an order to a truck. Z3 holds every rule as a formal constraint, so a returned plan is guaranteed to satisfy them, and an impossible day comes with the minimal set of conflicting rules (the unsat core). Limitation: if the LLM writes a valid-looking but wrong rule, Z3 faithfully solves the wrong problem.</aside>
+</section>
