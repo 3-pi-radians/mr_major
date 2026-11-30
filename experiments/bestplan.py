@@ -401,7 +401,7 @@ def plot():
         ax.set_title(title, loc="left", fontsize=10, color=INK)
         bare(ax, "y")
     axes[0].set_ylabel("Mean per day")
-    fig.suptitle(f"First valid plan vs best plan: {len(F)} days, 10 orders, all delivered (lower is better)",
+    fig.suptitle(f"First valid plan vs best plan: {len(F)} days, 10 orders, all delivered (lower is better){' · route rules R10, R11, R14' if RULES == 'full' else ''}",
                  x=0.01, ha="left", fontsize=10, color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     plots = RESULTS / "plots"
@@ -438,7 +438,7 @@ def plot():
     h = [plt.Line2D([], [], color=c, marker="o", linestyle="", markersize=7, label=l) for _, l, c in series]
     h.append(plt.Line2D([], [], color=INK_2, marker="X", linestyle="", markersize=9, label="Hit the limit, not proven optimal"))
     fig.legend(handles=h, loc="upper left", bbox_to_anchor=(0.005, 0.94), ncol=4, frameon=False, fontsize=8)
-    fig.suptitle("Time to find a plan vs time to prove the best plan (each mark is one day)",
+    fig.suptitle(f"Time to find a plan vs time to prove the best plan (each mark is one day){' · route rules R10, R11, R14' if RULES == 'full' else ''}",
                  x=0.01, ha="left", fontsize=10, color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.89))
     fig.savefig(plots / f"bestplan_timing{SUF[RULES]}.png", dpi=160, facecolor=SURFACE)

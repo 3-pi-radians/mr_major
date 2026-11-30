@@ -341,7 +341,7 @@ def plot(path: Path) -> None:
     cb.set_label("Median time to plan (log scale)")
     cb.ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: _fmt_ms(v)))
     fig.suptitle(f"Z3 planning time by orders × instructions · Apple M1 · {LOAD:.0%} full day (25 orders on 10 trucks: 45–49%) · "
-                 f"{timeout_ms / 1000:.0f} s limit", fontsize=10, x=0.01, ha="left", color=INK)
+                 f"{timeout_ms / 1000:.0f} s limit{' · route rules R10, R11, R14' if RULES == 'full' else ''}", fontsize=10, x=0.01, ha="left", color=INK)
     out1 = PLOT_DIR / f"complexity_heatmap{_SUFFIX[RULES]}.png"
     out1.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out1, dpi=160, facecolor=SURFACE, bbox_inches="tight")
@@ -386,7 +386,7 @@ def plot(path: Path) -> None:
         ax.set_ylabel("Time to plan, ms (log)")
     handles, labels = axes.flat[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.01, 0.955), fontsize=8, frameon=False, ncol=len(labels))
-    fig.suptitle("Each instance: time vs problem size seen by Z3 · ✖ = hit the limit · dashed = 1 s",
+    fig.suptitle(f"Each instance: time vs problem size seen by Z3 · ✖ = hit the limit · dashed = 1 s{' · route rules R10, R11, R14' if RULES == 'full' else ''}",
                  fontsize=10, x=0.01, ha="left", color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     out2 = PLOT_DIR / f"complexity_scatter{_SUFFIX[RULES]}.png"
