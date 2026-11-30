@@ -1,0 +1,16 @@
+<section id="problem">
+<p class="eyebrow">1 · PROBLEM DEFINITION</p>
+<h2>Assign every order to a truck and a departure time, obeying every rule</h2>
+<p class="lead">Each day a dispatcher plans orders onto trucks in four slots (9 AM, 11 AM, 1 PM, 3 PM) and adds plain-English instructions such as “B must go before C, and don’t put A on T2.”</p>
+<div class="cols3">
+<div class="card in" style="--i:0"><h3>Load and time</h3><p>R1 each order once · R2 truck capacity per trip · R3 truck availability · R4 delivery window · R6 urgent deadline</p></div>
+<div class="card in" style="--i:1"><h3>Handling and instructions</h3><p>R5 refrigerated / oversized trucks · R9 fragile: at most 60% load · R7 order before order · R8 dispatcher restrictions</p></div>
+<div class="card in" style="--i:2"><h3>Route rules (added)</h3><p>R10 maximum delivery distance · R11 terrain the truck can drive · R14 daily distance budget per truck</p></div>
+</div>
+<div class="cols" style="margin-top:40px">
+<p><b style="color:#14213D">Primary task:</b> does an LLM that only <i>translates</i> instructions for the Z3 solver plan better than an LLM that plans alone?</p>
+<p><b style="color:#14213D">Secondary task:</b> how fast is Z3 on an Apple M1 as days grow, and can it pick the best of many valid plans?</p>
+</div>
+<div class="footer"><span>LLMs read requests well but can silently break rules or claim a plan exists when none does</span><span>2</span></div>
+<aside>Define the problem. The hard part is not the reading but the combination of rules: one change can make the whole day impossible. That is why we hand the reasoning to a solver. Primary question: LLM + Z3 versus LLM alone. Secondary: speed on the M1 and choosing the best plan.</aside>
+</section>

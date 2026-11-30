@@ -17,7 +17,7 @@ from core.solver import solve, SolverResult
 
 logger = logging.getLogger(__name__)
 
-ABLATABLE_RULES = ["R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9"]
+ABLATABLE_RULES = ["R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R14"]
 
 
 def _solve_without_rule(
@@ -57,6 +57,15 @@ def _solve_without_rule(
     elif rule == "R9":
         for o in patched_orders:
             o.needs = [n for n in o.needs if n != "fragile"]
+    elif rule == "R10":
+        for v in patched_vehicles:
+            v.max_distance_km = None
+    elif rule == "R11":
+        for o in patched_orders:
+            o.terrain = None
+    elif rule == "R14":
+        for v in patched_vehicles:
+            v.daily_distance_limit_km = None
     elif rule == "R6":
         for o in patched_orders:
             if o.priority == "urgent":

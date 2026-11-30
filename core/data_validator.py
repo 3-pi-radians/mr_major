@@ -17,6 +17,7 @@ from core.schema import Order, Vehicle, VALID_SLOTS
 
 KNOWN_VEHICLE_TYPES = {"normal", "refrigerated", "oversized"}
 KNOWN_ORDER_NEEDS = {"refrigerated", "oversized", "fragile"}
+KNOWN_TERRAINS = {"urban", "rural", "hilly", "mountainous"}
 
 
 class ValidationResult:
@@ -49,6 +50,15 @@ def validate_orders(raw: list[dict[str, Any]]) -> tuple[list[Order], ValidationR
 
         if order.weight <= 0:
             result.errors.append(f"Order {order.id}: weight must be positive")
+
+        # New constraints -----
+        if order.distance_km is not None and order.distance_km < 0:
+            result.errors.append(f"Order {order.id}: distance_km cannot be negative")
+
+        if order.terrain is not None and order.terrain not in KNOWN_TERRAINS:
+            result.errors.append(f"Order {order.id}: unknown terrain '{order.terrain}'")
+
+        # -----
 
         if order.deadline and order.deadline not in VALID_SLOTS:
             result.errors.append(f"Order {order.id}: unknown deadline slot '{order.deadline}'")
@@ -90,6 +100,25 @@ def validate_fleet(raw: list[dict[str, Any]]) -> tuple[list[Vehicle], Validation
 
         if vehicle.capacity <= 0:
             result.errors.append(f"Vehicle {vehicle.id}: capacity must be positive")
+
+        # New constraints -----
+        if (
+            vehicle.max_distance_km is not None
+            and vehicle.max_distance_km <= 0
+        ):
+            result.errors.append(f"Vehicle {vehicle.id}: max_distance_km must be positive")
+
+        for terrain in vehicle.supported_terrains:
+            if terrain not in KNOWN_TERRAINS:
+                result.errors.append(f"Vehicle {vehicle.id}: unknown terrain '{terrain}'")
+
+        if (
+            vehicle.daily_distance_limit_km is not None
+            and vehicle.daily_distance_limit_km < 0
+        ):
+            result.errors.append(f"Vehicle {vehicle.id}: daily_distance_limit_km cannot be negative")
+
+        # -----
 
         if vehicle.type not in KNOWN_VEHICLE_TYPES:
             result.errors.append(f"Vehicle {vehicle.id}: unknown type '{vehicle.type}'")

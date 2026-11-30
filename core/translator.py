@@ -34,6 +34,18 @@ Constraint types and their required fields:
 - VEHICLE_UNAVAILABLE: vehicle, slot
 - CHANGE_DEADLINE:     order, new_deadline
 
+Additional automatic hard rules:
+- R10: An order cannot be assigned to a vehicle if the order's
+  distance_km exceeds the vehicle's max_distance_km.
+- R11: An order cannot be assigned to a vehicle if the order's
+  terrain is not included in the vehicle's supported_terrains.
+- R14: The total distance of the orders a vehicle carries in a day
+  cannot exceed the vehicle's daily_distance_limit_km.
+
+These rules are enforced automatically by the planner using the
+loaded order and vehicle data. Do NOT emit constraint objects
+for these rules. Do NOT invent distance, terrain or distance-limit values.
+
 Valid slots: {slots}
 Valid order IDs: {order_ids}
 Valid vehicle IDs: {vehicle_ids}
@@ -83,12 +95,35 @@ def _call_anthropic(system: str, user: str, model: str = "claude-sonnet-4-6") ->
     client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
     message = client.messages.create(
         model=model,
-        max_tokens=1024,
-        temperature=0,
+        max_tokens=1024,  # SDK 2.x / API 2026-10-21 reject temperature
         system=system,
         messages=[{"role": "user", "content": user}],
     )
-    return message.content[0].text
+    return next((b.text for b in message.content if b.type == "text"), "")
+
+
+def _call_ollama(
+    system: str,
+    user: str,
+    model: str = "qwen2.5:7b"
+) -> str:
+    import openai
+
+    client = openai.OpenAI(
+        base_url="http://localhost:11434/v1/",
+        api_key="ollama"
+    )
+
+    response = client.chat.completions.create(
+        model=model,
+        temperature=0,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+    )
+
+    return response.choices[0].message.content or ""
 
 
 def translate(
@@ -115,6 +150,8 @@ def translate(
         raw = _call_groq(system, user, model or "openai/gpt-oss-120b")
     elif provider == "anthropic":
         raw = _call_anthropic(system, user, model or "claude-sonnet-4-6")
+    elif provider == "ollama":
+        raw = _call_ollama(system, user, model or "qwen2.5:7b")
     else:
         raise ValueError(f"Unknown provider '{provider}'")
 

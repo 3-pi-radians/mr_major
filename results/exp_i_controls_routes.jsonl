@@ -1,0 +1,13 @@
+{"control": "unmodified", "flagged": 0, "days": 30, "ok": true}
+{"control": "ignores delivered", "flagged": 15, "days": 30, "ok": true}
+{"control": "ignores earliest", "flagged": 22, "days": 30, "ok": true}
+{"control": "ignores trucks", "flagged": 0, "days": 30, "ok": false}
+{"control": "ignores trips", "flagged": 0, "days": 30, "ok": false}
+{"control": "wrong priority order", "flagged": 12, "days": 30, "ok": true}
+{"control": "one order moved", "flagged": 30, "days": 30, "ok": true}
+{"control": "one order dropped", "flagged": 30, "days": 30, "ok": true}
+{"control": "worked example", "first_feasible": false, "z3_plan": {"A": ["T1", "9AM"], "B": ["T1", "11AM"]}, "reported": {"delivered": 2, "orders": 3, "earliest": 1, "trucks": 1, "trips": 2}, "optimal_flag": true, "cpsat": {"delivered": 2, "earliest": 1, "trucks": 1, "trips": 2}, "cpsat_proven": true, "cpsat_plan_valid": true, "z3": {"delivered": 2, "earliest": 1, "trucks": 1, "trips": 2}, "valid": true, "metrics_match": true, "is_optimum": true, "undelivered": 1, "undelivered_list_ok": true, "ok": true}
+{"control": "empty plan, first goal delivered", "empty": 0, "total": 128, "ok": true}
+{"control": "empty plan, first goal earliest", "empty": 48, "total": 88, "ok": true}
+{"control": "empty plan, first goal trucks", "empty": 88, "total": 88, "ok": true}
+{"control": "empty plan, first goal trips", "empty": 88, "total": 88, "ok": true}

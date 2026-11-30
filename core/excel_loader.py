@@ -6,9 +6,12 @@ orders.json and fleet.json, so data_validator, solver and referee are unchanged.
 Also builds the downloadable template workbook.
 
 Orders sheet columns:
-    Order ID | Weight (kg) | Deadline | Earliest | Latest | Priority | Refrigerated | Oversized | Fragile
+    Order ID | Weight (kg) | Deadline | Earliest | Latest | Priority |
+    Refrigerated | Oversized | Fragile | Distance (km) | Terrain
+
 Fleet sheet columns:
-    Vehicle ID | Capacity (kg) | Type | 9AM | 11AM | 1PM | 3PM
+    Vehicle ID | Capacity (kg) | Type | 9AM | 11AM | 1PM | 3PM |
+    Max Distance (km) | Supported Terrains | Daily Distance Limit (km)
 """
 
 from __future__ import annotations
@@ -25,8 +28,9 @@ from core.data_validator import KNOWN_VEHICLE_TYPES, KNOWN_ORDER_NEEDS
 
 
 ORDER_COLUMNS = ["Order ID", "Weight (kg)", "Deadline", "Earliest", "Latest", "Priority",
-                 "Refrigerated", "Oversized", "Fragile"]
-FLEET_COLUMNS = ["Vehicle ID", "Capacity (kg)", "Type"] + VALID_SLOTS
+                 "Refrigerated", "Oversized", "Fragile", "Distance (km)",
+                 "Terrain"]
+FLEET_COLUMNS = ["Vehicle ID", "Capacity (kg)", "Type"] + VALID_SLOTS + ["Max Distance (km)", "Supported Terrains", "Daily Distance Limit (km)"]
 NEED_COLUMNS = {"Refrigerated": "refrigerated", "Oversized": "oversized", "Fragile": "fragile"}
 assert set(NEED_COLUMNS.values()) == KNOWN_ORDER_NEEDS
 
@@ -147,6 +151,34 @@ def parse_id(v: Any) -> str:
     return str(v).strip()
 
 
+def parse_optional_nonnegative_number(v: Any, what: str) -> int | float | None:
+    """Parse an optional numeric value that may be zero but cannot be negative."""
+    if _blank(v):
+        return None
+
+    try:
+        value = float(str(v).strip())
+    except (ValueError, TypeError):
+        raise CellError(f"{what} '{v}' is not a number.") from None
+
+    if value < 0:
+        raise CellError(f"{what} cannot be negative.")
+
+    return int(value) if value.is_integer() else value
+
+
+def parse_semicolon_list(v: Any) -> list[str]:
+    """Parse a semicolon-separated list of values."""
+    if _blank(v):
+        return []
+
+    return [
+        item.strip()
+        for item in str(v).split(";")
+        if item.strip()
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Table → JSON-format records
 # ---------------------------------------------------------------------------
@@ -200,6 +232,14 @@ def orders_from_table(df: pd.DataFrame, first_row: int = 2) -> tuple[list[dict[s
         latest = cell(parse_slot, get("Latest"))
         needs = [need for col, need in NEED_COLUMNS.items() if cell(parse_yes_no, get(col))]
 
+        # New constraint fields
+        distance_km = cell(
+            parse_optional_nonnegative_number,
+            get("Distance (km)"),
+            "Distance",
+        )
+        terrain = None if _blank(get("Terrain")) else str(get("Terrain")).strip()
+
         priority_raw = get("Priority")
         priority = "normal" if _blank(priority_raw) else str(priority_raw).strip().lower()
         if priority not in ("normal", "urgent"):
@@ -216,13 +256,17 @@ def orders_from_table(df: pd.DataFrame, first_row: int = 2) -> tuple[list[dict[s
         if row_errors:
             errors.extend(row_errors)
             continue
-        record: dict[str, Any] = {"id": oid, "weight": weight}
+        record: dict[str, Any] = {"id": oid, "weight": weight, "priority": priority, "needs": needs}
         if deadline:
             record["deadline"] = deadline
         if time_window:
             record["time_window"] = time_window
-        record["priority"] = priority
-        record["needs"] = needs
+        
+        if distance_km is not None:
+            record["distance_km"] = distance_km
+        if terrain:
+            record["terrain"] = terrain
+
         orders.append(record)
 
     errors.extend(_duplicate_id_errors(orders, "Orders", "order"))
@@ -267,13 +311,55 @@ def fleet_from_table(df: pd.DataFrame, first_row: int = 2) -> tuple[list[dict[st
                     slots.append(slot)
             except CellError as e:
                 row_errors.append(f"{where}, column {slot}: {e}")
+
+        # New constraint fields
+        max_distance_km = None
+        daily_distance_limit_km = None
+
+        try:
+            max_distance_km = parse_optional_nonnegative_number(
+                get("Max Distance (km)"),
+                "Maximum distance",
+            )
+        except CellError as e:
+            row_errors.append(f"{where}: {e}")
+
+        try:
+            daily_distance_limit_km = parse_optional_nonnegative_number(
+                get("Daily Distance Limit (km)"),
+                "Daily distance limit",
+            )
+        except CellError as e:
+            row_errors.append(f"{where}: {e}")
+
+        supported_terrains = parse_semicolon_list(
+            get("Supported Terrains")
+        )
+
         if not slots and not row_errors:
             row_errors.append(f"{where}: vehicle is not available in any slot (mark at least one Yes).")
 
         if row_errors:
             errors.extend(row_errors)
             continue
-        fleet.append({"id": vid, "capacity": capacity, "type": vtype, "available_slots": slots})
+        
+        record = {
+            "id": vid,
+            "capacity": capacity,
+            "type": vtype,
+            "available_slots": slots,
+        }
+
+        if max_distance_km is not None:
+            record["max_distance_km"] = max_distance_km
+
+        if supported_terrains:
+            record["supported_terrains"] = supported_terrains
+
+        if daily_distance_limit_km is not None:
+            record["daily_distance_limit_km"] = daily_distance_limit_km
+
+        fleet.append(record)
 
     errors.extend(_duplicate_id_errors(fleet, "Fleet", "vehicle"))
     if not fleet and not errors:
@@ -342,7 +428,9 @@ def orders_to_table(orders: list[dict[str, Any]], checkboxes: bool = False) -> p
         tw = o.get("time_window") or [None, None]
         row = {"Order ID": o["id"], "Weight (kg)": o["weight"], "Deadline": o.get("deadline"),
                "Earliest": tw[0], "Latest": tw[1],
-               "Priority": o.get("priority", "normal").capitalize()}
+               "Priority": o.get("priority", "normal").capitalize(),
+               "Distance (km)": o.get("distance_km"),
+                "Terrain": o.get("terrain")}
         for col, need in NEED_COLUMNS.items():
             row[col] = yes if need in o.get("needs", []) else no
         rows.append(row)
@@ -354,7 +442,10 @@ def fleet_to_table(fleet: list[dict[str, Any]], checkboxes: bool = False) -> pd.
     rows = []
     for v in fleet:
         row = {"Vehicle ID": v["id"], "Capacity (kg)": v["capacity"],
-               "Type": v.get("type", "normal").capitalize()}
+               "Type": v.get("type", "normal").capitalize(),
+               "Max Distance (km)": v.get("max_distance_km"),
+                "Supported Terrains": "; ".join(v.get("supported_terrains", [])),
+                "Daily Distance Limit (km)": v.get("daily_distance_limit_km")}
         for slot in VALID_SLOTS:
             row[slot] = yes if slot in v["available_slots"] else no
         rows.append(row)
@@ -423,9 +514,14 @@ HOW_TO_LINES = [
     "  Refrigerated / Oversized: Yes if the order must go on a Refrigerated / Oversized vehicle.",
     f"  Fragile: Yes if the order is breakable. The vehicle carrying it is loaded to at most "
     f"{FRAGILE_MAX_LOAD:.0%} of capacity on that trip and carries no Oversized orders with it.",
+        "  Distance (km): the order's delivery distance, if known.",
+    "  Terrain: the terrain the delivery route passes through (urban, rural, hilly, mountainous).",
     "FLEET sheet: one row per vehicle. If you delete this sheet, the app's default fleet is used.",
     "  Vehicle ID: e.g. T1. Capacity (kg): the most it can carry in one trip.",
     "  Type: Normal, Refrigerated or Oversized.",
     f"  {' / '.join(VALID_SLOTS)}: Yes if the vehicle is available at that time.",
+        "  Max Distance (km): the maximum individual delivery distance the vehicle can travel.",
+    "  Supported Terrains: semicolon-separated terrain types, e.g. urban;hilly.",
+    "  Daily Distance Limit (km): maximum total distance across all deliveries for the day.",
     "Then upload this file in the app and type your instructions in plain English.",
 ]

@@ -22,6 +22,9 @@ RULE_DESCRIPTIONS = {
     "R7": "precedence between orders",
     "R8": "user restriction",
     "R9": f"fragile handling (max {FRAGILE_MAX_LOAD:.0%} load, no oversized items alongside)",
+    "R10": "maximum delivery distance of the vehicle",
+    "R11": "terrain the vehicle can drive",
+    "R14": "vehicle's daily distance budget",
     "USER": "dispatcher instruction",
 }
 
@@ -76,10 +79,15 @@ def _explain_sat(result: SolverResult, orders: list[Order], vehicles: list[Vehic
         for (vid, slot), kg in sorted(load.items())
     ]
 
-    summary = (
-        f"Feasible plan found in {result.solve_time_ms:.1f} ms.\n"
-        f"Vehicle loads:\n" + "\n".join(load_lines)
-    )
+    head = f"Feasible plan found in {result.solve_time_ms:.1f} ms.\n"
+    if result.objectives is not None:
+        m = result.objectives
+        quality = "Best plan" if result.optimal else "Best plan found before the time limit (may not be optimal)"
+        head = (f"{quality} in {result.solve_time_ms:.1f} ms: delivers {m['delivered']} of "
+                f"{m['orders']} orders using {m['trucks']} truck(s) and {m['trips']} trip(s).\n")
+        if result.undelivered:
+            head += "Not delivered today: " + ", ".join(result.undelivered) + "\n"
+    summary = head + "Vehicle loads:\n" + "\n".join(load_lines)
     return Explanation(feasible=True, summary=summary, plan_table=rows)
 
 

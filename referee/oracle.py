@@ -129,6 +129,59 @@ def ortools_oracle(
                     for t in slots:
                         model.add(x[(o.id, v.id, t)] == 0)
 
+    # R10: maximum delivery distance
+    for o in orders:
+        if o.distance_km is None:
+            continue
+
+        for v in vehicles:
+            if v.max_distance_km is None:
+                continue
+
+            if o.distance_km > v.max_distance_km:
+                for t in slots:
+                    model.add(x[(o.id, v.id, t)] == 0)
+
+    # R11: terrain compatibility
+    for o in orders:
+        if o.terrain is None:
+            continue
+
+        for v in vehicles:
+            if o.terrain not in v.supported_terrains:
+                for t in slots:
+                    model.add(x[(o.id, v.id, t)] == 0)
+
+    # R14: daily distance budget per vehicle
+    DISTANCE_SCALE = 1000  # Represent distances in meters (km * 1000)
+
+    for v in vehicles:
+        if v.daily_distance_limit_km is None:
+            continue
+
+        distance_terms = []
+
+        for o in orders:
+            # Unknown distance cannot be assumed to be zero
+            if o.distance_km is None:
+                for t in slots:
+                    model.add(x[(o.id, v.id, t)] == 0)
+                continue
+
+            distance_scaled = round(o.distance_km * DISTANCE_SCALE)
+
+            for t in slots:
+                distance_terms.append(
+                    distance_scaled * x[(o.id, v.id, t)]
+                )
+
+        daily_limit_scaled = round(
+            v.daily_distance_limit_km * DISTANCE_SCALE
+        )
+
+        if distance_terms:
+            model.add(sum(distance_terms) <= daily_limit_scaled)
+
     # R6: an urgent order's own deadline holds even if a change request extends it
     for o in orders:
         if o.priority == "urgent" and o.deadline:
