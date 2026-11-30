@@ -1,0 +1,3 @@
+B must go before C, and don't put A on T2.
+
+Then try instead: Don't put A on T2.

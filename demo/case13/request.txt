@@ -1,0 +1,1 @@
+Deliver O05 before O12, and don't put O01 on T5.
