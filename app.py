@@ -427,7 +427,7 @@ if orders_raw:
                     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 )
 
-if (run_plan or run_compare or run_replan) and not os.environ.get(env_key):
+if (run_plan or run_compare or run_replan) and provider != "ollama" and not os.environ.get(env_key):
     st.error(f"No API key for {provider}. Paste one into the **API key** box in the sidebar "
              f"(or set {env_key} before starting the app), then click again.")
     st.stop()
