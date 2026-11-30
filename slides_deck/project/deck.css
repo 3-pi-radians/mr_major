@@ -58,7 +58,7 @@ section.cover { background: var(--ink); color: #D7DEEA; justify-content: center;
 section.cover h1 { font-size: 80px; line-height: 1.12; color: #FBFBF8; margin: 0 0 32px; max-width: 1500px; }
 section.cover .sub { font-size: 32px; color: #D7DEEA; margin: 0 0 72px; }
 section.cover .eyebrow { color: #9DBAF0; }
-.names { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 40px; }
+.names { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 40px; }
 .names p { font-size: 28px; color: #FBFBF8; }
 .names .role { font-size: 24px; color: #AEB9CC; }
 

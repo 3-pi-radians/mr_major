@@ -1,6 +1,6 @@
 # LLM-Assisted SMT-Based Warehouse Delivery Planning and Replanning
 
-**AID-851 Machine Reasoning** · Chaitanya Nemade (MT2025032), Pankaj Deopa (MT2025081), Parag Piprewar (MT2025083)
+**AID-851 Machine Reasoning** · Chaitanya Nemade (MT2025032), Pankaj Deopa (MT2025081), Parag Piprewar (MT2025083), Kanishk Saha (MT2025708)
 
 ---
 
@@ -11,7 +11,8 @@ A warehouse dispatch planner that separates *interpretation* from *reasoning*:
 - An **LLM** translates natural-language dispatcher instructions into a validated JSON constraint schema.
 - The **Z3 SMT solver** encodes all rules as formal constraints and decides feasibility.
 - When a plan exists (SAT), Z3 returns it. When none does (UNSAT), Z3 returns a labelled conflict core, which an explainer converts to plain language.
-- The system **replans** after operational changes (breakdowns, new orders, deadline extensions).
+- The system **replans** after operational changes (breakdowns, new orders, deadline extensions), moving as few orders as possible.
+- When several plans are valid, Z3 returns the **best plan**: most orders delivered, then earliest departures, then fewest trucks, then fewest trips. On an impossible day it returns the best partial plan and lists the orders left out.
 
 We evaluate this pipeline against an **LLM-alone baseline** (same model, same inputs, but LLM plans directly) using an independent referee written in plain Python.
 
@@ -32,6 +33,9 @@ A dispatcher assigns each order to a vehicle and a dispatch time slot subject to
 | R7 | Precedence between orders |
 | R8 | User-supplied restrictions (forbid vehicle, forbid slot) |
 | R9 | Fragile handling: a vehicle carrying a fragile order is loaded to at most 60% of capacity in that slot and carries no oversized order then |
+| R10 | Maximum delivery distance: an order cannot go on a vehicle whose `max_distance_km` is shorter than the order's `distance_km` |
+| R11 | Terrain: an order's `terrain` must be one of the vehicle's `supported_terrains` |
+| R14 | Daily distance budget: the distances of all orders a vehicle carries in a day must not exceed its `daily_distance_limit_km` |
 
 Instructions arrive daily as natural-language messages. LLMs parse such messages well but are unreliable at multi-constraint reasoning and can silently break rules or hallucinate feasibility.
 
@@ -40,7 +44,7 @@ Instructions arrive daily as natural-language messages. LLMs parse such messages
 ## Repository Layout
 
 ```
-me_major/
+mr_major/
 ├── app.py                  # Streamlit demo
 ├── requirements.txt
 ├── core/
@@ -59,7 +63,16 @@ me_major/
 │   ├── run.py              # Main experiment runner (A–F)
 │   ├── ablation.py         # Rule-removal ablation (Experiment F)
 │   ├── sweeps.py           # Parameter sweeps (Experiment E)
-│   └── plots.py            # Matplotlib figures for the report
+│   ├── plots.py            # Matplotlib figures for the report
+│   ├── scaling.py          # Experiment G: solve time vs orders and load
+│   ├── complexity.py       # Experiment H: solve time vs orders and instructions
+│   ├── bestplan.py         # Experiment I: best-plan correctness and timing
+│   ├── route_attrs.py      # Distance / terrain / daily-limit data for G, H, I (--rules full)
+│   ├── route_ablation.py   # Which route rule costs the time
+│   ├── plot_routes.py      # Original vs route-rule comparison plots
+│   └── test_new_constraints.py  # Tests for R10, R11, R14
+├── results/                # Raw results (*.jsonl) and plots/
+├── slides_deck/            # Source of the project slide deck
 └── data/
     ├── fleet_default.json  # Default fleet (T1, T2, T3)
     └── cases/
@@ -84,7 +97,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 # 3. Set your LLM API key
-export OPENAI_API_KEY="sk-..."          # or ANTHROPIC_API_KEY / OLLAMA_HOST
+export GROQ_API_KEY="..."              # default provider; or OPENAI_API_KEY / ANTHROPIC_API_KEY; Ollama needs none
 
 # 4. Run the Streamlit demo
 streamlit run app.py
@@ -98,6 +111,16 @@ python -m experiments.replan --n 20 --out results/exp_b.jsonl
 
 # 7. Experiments C–F and the plots (only C needs an API key)
 python -m experiments.reproduce all
+
+# 8. Performance and best plan (no API key). Add --rules full for the route rules R10, R11, R14
+python -m experiments.scaling run          # Experiment G
+python -m experiments.complexity run       # Experiment H
+python -m experiments.bestplan run         # Experiment I
+python -m experiments.route_ablation       # which route rule costs the time
+python -m experiments.plot_routes          # original vs route-rule plots
+
+# 9. Tests for the route rules
+PYTHONPATH=. python experiments/test_new_constraints.py
 ```
 
 ---
@@ -120,7 +143,9 @@ python -m experiments.reproduce all
     "deadline": "9AM",
     "time_window": ["9AM", "9AM"],
     "priority": "normal",
-    "needs": []
+    "needs": [],
+    "distance_km": 12.5,
+    "terrain": "urban"
   }
 ]
 ```
@@ -133,10 +158,15 @@ python -m experiments.reproduce all
     "id": "T1",
     "capacity": 100,
     "type": "normal",
-    "available_slots": ["9AM", "11AM"]
+    "available_slots": ["9AM", "11AM"],
+    "max_distance_km": 40,
+    "supported_terrains": ["urban", "rural"],
+    "daily_distance_limit_km": 120
   }
 ]
 ```
+
+The route fields (`distance_km`, `terrain`, `max_distance_km`, `supported_terrains`, `daily_distance_limit_km`) are optional; a rule applies only when its data is given. Terrains: urban, rural, hilly, mountainous.
 
 ### LLM constraint schema (output)
 
@@ -172,7 +202,7 @@ With the request: **UNSAT** through a five-step conflict:
 
 ## Evaluation
 
-Six experiments map onto five research questions:
+Nine experiments map onto the research questions:
 
 | Exp | RQ | What is measured |
 |-----|-----|-----------------|
@@ -182,6 +212,9 @@ Six experiments map onto five research questions:
 | D | RQ5 Scaling | A+B as orders (10–50) and tightness (0.5–0.95) increase |
 | E | RQ2 Critical rules | Deciding scenario per rule; feasibility curves |
 | F | RQ2 Critical rules | Ablation flip rate; UNSAT core frequency |
+| G | RQ5 Scaling | Solve time on an Apple M1 vs orders (10–640) and load (50–95%) |
+| H | RQ5 Scaling | Solve time vs orders (25–1,000), trucks (2, 10) and instructions per order (0–4) |
+| I | Best plan | Best plan vs CP-SAT optimum and brute force; time to prove it |
 
 Plans are checked against **gold constraints**, not the LLM's translation, so a mistranslation cannot hide behind a correct solve.
 
@@ -220,6 +253,7 @@ See `requirements.txt` for pinned versions.
 | Chaitanya Nemade | MT2025032 | Formal model & Z3 solver |
 | Pankaj Deopa | MT2025081 | LLM translation & validation |
 | Parag Piprewar | MT2025083 | Scenarios, integration, experiments & demo |
+| Kanishk Saha | MT2025708 | Route constraints (distance, terrain, daily distance) |
 
 ---
 
